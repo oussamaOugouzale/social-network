@@ -1,0 +1,56 @@
+image: docker:latest
+
+services:
+  - docker:dind
+
+variables:
+  # Optimisation pour Docker in Docker
+  DOCKER_DRIVER: overlay2
+  # Nom de l'image (à adapter avec votre user Docker Hub)
+  IMAGE_TAG: $DOCKER_HUB_USER/social-network:latest
+  CONTAINER_NAME: social-network-api
+
+stages:
+  - package
+  - deploy
+
+# --- STAGE PACKAGE : Construction et Push de l'image ---
+docker-build:
+  stage: package
+  services:
+    - docker:dind
+  before_script:
+    - docker login -u $DOCKER_HUB_USER -p $DOCKER_HUB_PASSWORD
+  script:
+    - echo "Construction de l'image Docker (Multi-stage)..."
+    - docker build -t $IMAGE_TAG .
+    - echo "Push vers Docker Hub..."
+    - docker push $IMAGE_TAG
+  only:
+    - main
+
+# --- STAGE DEPLOY : Simulation de déploiement et Smoke Test ---
+docker-deploy:
+  stage: deploy
+  needs: ["docker-build"] # Optimisation : Dépendance explicite
+  before_script:
+    # Installation de curl pour les tests (Alpine Linux)
+    - apk add --no-cache curl
+  script:
+    - echo "Déploiement du conteneur..."
+    # On arrête l'ancien conteneur s'il existe (pour éviter les conflits lors des re-runs)
+    - docker stop $CONTAINER_NAME || true
+    - docker rm $CONTAINER_NAME || true
+    # Démarrage du nouveau conteneur
+    - docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG
+
+    - echo "Attente du démarrage de l'application (30s)..."
+    - sleep 30
+
+    - echo "Smoke Tests (Validation de l'API)..."
+    # Test GET Users (Doit retourner 200 OK)
+    - curl -v --fail http://docker:8080/api/v1/users || exit 1
+
+    - echo "Déploiement et Tests réussis !"
+  only:
+    - main
