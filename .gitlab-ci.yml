@@ -30,12 +30,12 @@ unit-test:
   image: maven:3.9.6-eclipse-temurin-17
   stage: test
   script:
-    - echo "Execution des tests unitaires..."
+    - echo "Exécution des tests unitaires..."
     - mvn test
   rules:
     - when: always
 
-# --- STAGE 2 : PACKAGE ---
+# --- STAGE 2 : PACKAGE (Optimisé) ---
 docker-build:
   extends: .base_job
   stage: package
@@ -45,18 +45,15 @@ docker-build:
     - docker login -u $DOCKER_HUB_USER -p $DOCKER_HUB_PASSWORD
   script:
     - echo "Construction de l'image : $IMAGE_TAG"
-
     - docker pull $LATEST_TAG || true
-
     - docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG .
-
     - echo "Push vers Docker Hub..."
     - docker push $IMAGE_TAG
     - docker push $LATEST_TAG
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 3 : DEPLOY ---
+# --- STAGE 3 : DEPLOY  ---
 docker-deploy:
   extends: .base_job
   stage: deploy
@@ -64,13 +61,11 @@ docker-deploy:
   before_script:
     - apk add --no-cache curl
   script:
-    - echo "Déploiement de la version : $IMAGE_TAG"
+    - echo "Deploiement de la version : $IMAGE_TAG"
     - docker stop $CONTAINER_NAME || true
     - docker rm $CONTAINER_NAME || true
-
     - docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG
-
-    - echo "Attente du demarage ..."
+    - echo "Attente du démarrage (Health Check)..."
     - sleep 30
     - curl -v --fail http://docker:8080/api/v1/users || exit 1
   rules:
