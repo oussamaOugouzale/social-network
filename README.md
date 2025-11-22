@@ -1,4 +1,6 @@
-\## Statut CI/CD
 
-Pipeline configuré avec Runner Custom Windows.
+
+\## CI/CD Status
+
+Infrastructure validée : Runner Windows + Docker Desktop.
 
