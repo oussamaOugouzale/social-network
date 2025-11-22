@@ -5,7 +5,8 @@ services:
 
 variables:
   DOCKER_DRIVER: overlay2
-  IMAGE_TAG: $DOCKER_HUB_USER/social-network:latest
+  IMAGE_TAG: $DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA
+  LATEST_TAG: $DOCKER_HUB_USER/social-network:latest
   CONTAINER_NAME: social-network-api
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
 
@@ -23,17 +24,18 @@ stages:
   tags:
     - docker
 
-# --- STAGE TEST  ---
+# --- STAGE 1 : TESTS ---
 unit-test:
   extends: .base_job
   image: maven:3.9.6-eclipse-temurin-17
   stage: test
   script:
-    - echo "Execution des tests unitaires avec Cache Maven..."
+    - echo "Execution des tests unitaires..."
     - mvn test
   rules:
-    - if: $CI_COMMIT_BRANCH != "main"
+    - when: always
 
+# --- STAGE 2 : PACKAGE ---
 docker-build:
   extends: .base_job
   stage: package
@@ -42,14 +44,19 @@ docker-build:
   before_script:
     - docker login -u $DOCKER_HUB_USER -p $DOCKER_HUB_PASSWORD
   script:
-    - echo "Construction de l'image Docker..."
-    - docker build -t $IMAGE_TAG .
+    - echo "Construction de l'image : $IMAGE_TAG"
+
+    - docker pull $LATEST_TAG || true
+
+    - docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG .
+
     - echo "Push vers Docker Hub..."
     - docker push $IMAGE_TAG
+    - docker push $LATEST_TAG
   rules:
-    - when: always
+    - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE DEPLOY ---
+# --- STAGE 3 : DEPLOY ---
 docker-deploy:
   extends: .base_job
   stage: deploy
@@ -57,10 +64,13 @@ docker-deploy:
   before_script:
     - apk add --no-cache curl
   script:
-    - echo "Depploiement en cours..."
+    - echo "Déploiement de la version : $IMAGE_TAG"
     - docker stop $CONTAINER_NAME || true
     - docker rm $CONTAINER_NAME || true
+
     - docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG
+
+    - echo "Attente du demarage ..."
     - sleep 30
     - curl -v --fail http://docker:8080/api/v1/users || exit 1
   rules:
