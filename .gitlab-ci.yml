@@ -39,7 +39,7 @@ unit-test:
   rules:
     - when: always
 
-# --- STAGE 2 : SECURITY (DevSecOps) ---
+# --- STAGE 2 : SECURITY  ---
 trivy-scan:
   extends: .base_job
   stage: security
@@ -47,22 +47,22 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - "echo '1. Mise à jour de la base de vulnérabilites...'"
-    - "trivy image --download-db-only"
+    - "echo '1. Mise à jour de la DB (Timeout 15m)...'"
+    - "trivy image --download-db-only --timeout 15m"
 
-    - "echo '2. Scan SAST + SCA (Code & Dépendances)...'"
-    - "trivy fs --format json --output sast-report.json ."
-    - "trivy fs ."
+    - "echo '2. Scan SAST + SCA...'"
+    - "trivy fs --format json --output sast-report.json --timeout 15m ."
+    - "trivy fs --timeout 15m ."
 
-    - "echo '3. Checking Critical Gates (Point 4.b)...'"
-    - "trivy fs --exit-code 1 --severity CRITICAL --no-progress ."
+    - "echo '3. Checking Critical Gates...'"
+    - "trivy fs --exit-code 1 --severity CRITICAL --no-progress --timeout 15m ."
   artifacts:
     paths:
       - sast-report.json
     expire_in: 1 week
   allow_failure: false
 
-# --- STAGE 3 : PACKAGE ---
+# --- STAGE 3 : PACKAGE  ---
 docker-build:
   extends: .base_job
   stage: package
@@ -76,8 +76,8 @@ docker-build:
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
 
-    - "echo 'Scanning Container Image...'"
-    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --no-progress $IMAGE_TAG"
+    - "echo 'Scanning Docker Image...'"
+    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
