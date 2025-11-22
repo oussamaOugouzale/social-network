@@ -5,9 +5,9 @@ services:
     command: ["--tls=false"]
 
 variables:
-  DOCKER_DRIVER: overlay2
   DOCKER_TLS_CERTDIR: ""
-
+  DOCKER_HOST: "tcp://docker:2375"
+  DOCKER_DRIVER: overlay2
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
   LATEST_TAG: "$DOCKER_HUB_USER/social-network:latest"
   CONTAINER_NAME: "social-network-api"
@@ -20,6 +20,7 @@ cache:
 
 stages:
   - test
+  - security
   - package
   - deploy
 
@@ -38,7 +39,30 @@ unit-test:
   rules:
     - when: always
 
-# --- STAGE 2 : PACKAGE ---
+# --- STAGE 2 : SECURITY (DevSecOps) ---
+trivy-scan:
+  extends: .base_job
+  stage: security
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  script:
+    - "echo '1. Mise à jour de la base de vulnérabilites...'"
+    - "trivy image --download-db-only"
+
+    - "echo '2. Scan SAST + SCA (Code & Dépendances)...'"
+    - "trivy fs --format json --output sast-report.json ."
+    - "trivy fs ."
+
+    - "echo '3. Checking Critical Gates (Point 4.b)...'"
+    - "trivy fs --exit-code 1 --severity CRITICAL --no-progress ."
+  artifacts:
+    paths:
+      - sast-report.json
+    expire_in: 1 week
+  allow_failure: false
+
+# --- STAGE 3 : PACKAGE ---
 docker-build:
   extends: .base_job
   stage: package
@@ -51,10 +75,13 @@ docker-build:
     - "echo 'Pushing to Docker Hub...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
+
+    - "echo 'Scanning Container Image...'"
+    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --no-progress $IMAGE_TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 3 : DEPLOY ---
+# --- STAGE 4 : DEPLOY ---
 docker-deploy:
   extends: .base_job
   stage: deploy
@@ -66,7 +93,7 @@ docker-deploy:
     - "docker stop $CONTAINER_NAME || true"
     - "docker rm $CONTAINER_NAME || true"
     - "docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG"
-    - "echo 'Waiting for startup...'"
+    - "echo 'Waiting for startup (30s)...'"
     - "sleep 30"
     - "curl -v --fail http://docker:8080/api/v1/users || exit 1"
   rules:
