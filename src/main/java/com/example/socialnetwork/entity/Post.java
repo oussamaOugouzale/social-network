@@ -17,7 +17,9 @@ public class Post {
     private String id;
 
     @NotNull
+    @Column(length = 5000)
     private String text;
+
     private String image;
 
     private int likes = 0;

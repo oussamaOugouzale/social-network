@@ -120,4 +120,18 @@ public class PostServiceImpl implements PostService {
         }
         return tags;
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PostPreviewDto> searchPosts(String text, Pageable pageable) {
+        return postRepository.findByTextContainingIgnoreCase(text, pageable)
+                .map(PostMapper::toPreviewDto);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<PostPreviewDto> getPostsByTags(List<String> tags, Pageable pageable) {
+        return postRepository.findDistinctByTags_NameIn(tags, pageable)
+                .map(PostMapper::toPreviewDto);
+    }
 }

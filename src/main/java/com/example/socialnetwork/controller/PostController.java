@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/posts")
 public class PostController {
@@ -39,10 +41,20 @@ public class PostController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<PostPreviewDto>> getAllPosts(Pageable pageable) {
-        Page<PostPreviewDto> posts = postService.getAllPosts(pageable);
+    public ResponseEntity<Page<PostPreviewDto>> getAllPosts(
+            @RequestParam(required = false) List<String> tags,
+            Pageable pageable
+    ) {
+        Page<PostPreviewDto> posts;
+
+        if (tags != null && !tags.isEmpty()) {
+            posts = postService.getPostsByTags(tags, pageable);
+        } else {
+            posts = postService.getAllPosts(pageable);
+        }
+
         return ResponseEntity.ok()
-                .header("Cache-Control", "max-age=30, no-transform")
+                .header("Cache-Control", "max-age=60, must-revalidate")
                 .body(posts);
     }
 
@@ -83,5 +95,13 @@ public class PostController {
     ) {
         String deletedPostId = postService.deletePost(id);
         return ResponseEntity.ok(deletedPostId);
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<Page<PostPreviewDto>> searchPosts(
+            @RequestParam("text") String text,
+            Pageable pageable) {
+        Page<PostPreviewDto> posts = postService.searchPosts(text, pageable);
+        return ResponseEntity.ok(posts);
     }
 }

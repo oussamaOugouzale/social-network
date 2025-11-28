@@ -10,6 +10,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.web.servlet.LocaleResolver;
 import org.springframework.web.servlet.i18n.AcceptHeaderLocaleResolver;
 import java.util.Locale;
+import org.springframework.web.filter.ShallowEtagHeaderFilter;
+import org.springframework.context.annotation.Bean;
+import jakarta.servlet.Filter;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -39,4 +42,9 @@ public class WebConfig implements WebMvcConfigurer {
         resolver.setDefaultLocale(Locale.ENGLISH);
         return resolver;
     }
+/*
+    @Bean
+    public Filter shallowEtagHeaderFilter() {
+        return new ShallowEtagHeaderFilter();
+    }*/
 }
