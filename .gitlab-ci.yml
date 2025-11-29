@@ -68,6 +68,7 @@ docker-build:
         - src/**/*
         - pom.xml
         - Dockerfile
+        - .gitlab-ci.yml
 
 # --- STAGE 4 : DEPLOY ---
 docker-deploy:
@@ -84,5 +85,10 @@ docker-deploy:
     - "curl -v --fail http://docker:8080/api/v1/users || exit 1"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - src/**/*
+        - pom.xml
+        - Dockerfile
+        - .gitlab-ci.yml
       when: manual
       allow_failure: false
