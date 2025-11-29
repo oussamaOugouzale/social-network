@@ -10,9 +10,6 @@ class SocialNetworkApplicationTests {
 	@Test
 	void contextLoads() {
 	}
-    @Test
-    void testEchecVolontaire() {
-        fail("Ce test est fait pour échouer et bloquer le pipeline CI/CD !");
-    }
+
 
 }
