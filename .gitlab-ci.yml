@@ -1,12 +1,7 @@
 image: docker:latest
 
-services:
-  - name: docker:dind
-    command: ["--tls=false"]
 
 variables:
-  DOCKER_TLS_CERTDIR: ""
-  DOCKER_HOST: "tcp://docker:2375"
   DOCKER_DRIVER: overlay2
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
   LATEST_TAG: "$DOCKER_HUB_USER/social-network:latest"
@@ -47,14 +42,10 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - "echo '1. Mise à jour de la DB (Timeout 15m)...'"
+    - "echo '1. Mise à jour de la DB...'"
     - "trivy image --download-db-only --timeout 15m"
-
     - "echo '2. Scan SAST + SCA...'"
     - "trivy fs --format json --output sast-report.json --timeout 15m ."
-    - "trivy fs --timeout 15m ."
-
-    - "echo '3. Checking Critical Gates...'"
     - "trivy fs --exit-code 0 --severity CRITICAL --no-progress --timeout 15m ."
   artifacts:
     paths:
@@ -75,8 +66,6 @@ docker-build:
     - "echo 'Pushing to Docker Hub...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
-
-    - "echo 'Scanning Docker Image...'"
     - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
@@ -93,18 +82,8 @@ docker-deploy:
     - "docker stop $CONTAINER_NAME || true"
     - "docker rm $CONTAINER_NAME || true"
     - "docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG"
-
-    - "echo 'Waiting for startup (60s)...'"
     - "sleep 60"
-
-    - "echo '--- CONTAINER LOGS (DEBUG) ---'"
     - "docker logs $CONTAINER_NAME"
-    - "echo '--- END LOGS ---'"
-
-    - "echo 'Check container status...'"
-    - "docker ps -a"
-
-    - "echo 'Smoke Test...'"
     - "curl -v --fail http://docker:8080/api/v1/users || exit 1"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
