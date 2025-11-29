@@ -1,6 +1,5 @@
 image: docker:latest
 
-
 variables:
   DOCKER_DRIVER: overlay2
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
@@ -31,9 +30,14 @@ unit-test:
   script:
     - "mvn test"
   rules:
-    - when: always
+    - changes:
+        - src/**/*
+        - pom.xml
+        - .gitlab-ci.yml
+      when: always
+    - when: never
 
-# --- STAGE 2 : SECURITY ---
+# --- STAGE 2 : SECURITE ---
 trivy-scan:
   extends: .base_job
   stage: security
@@ -43,6 +47,9 @@ trivy-scan:
   script:
     - "trivy fs --exit-code 0 --severity CRITICAL --no-progress --timeout 15m ."
   allow_failure: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
 
 # --- STAGE 3 : PACKAGE ---
 docker-build:
@@ -54,8 +61,13 @@ docker-build:
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
+    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - src/**/*
+        - pom.xml
+        - Dockerfile
 
 # --- STAGE 4 : DEPLOY ---
 docker-deploy:
@@ -72,3 +84,5 @@ docker-deploy:
     - "curl -v --fail http://docker:8080/api/v1/users || exit 1"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
+      allow_failure: false
