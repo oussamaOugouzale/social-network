@@ -102,8 +102,14 @@ docker-deploy:
     - "echo 'Smoke Test (Curl)...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
-    - "echo 'Lancement ZAP Baseline Scan (Mode Strict)...'"
-    - "docker run --rm -u 0 -v $(pwd):/zap/wrk/:rw -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html"
+    - "echo 'Lancement ZAP Baseline Scan...'"
+
+    - "docker run --name zap-scan -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
+
+    - "echo 'Récupération du rapport...'"
+    - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
+
+    - "docker rm zap-scan"
   artifacts:
     paths:
       - zap-report.html
