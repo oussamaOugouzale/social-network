@@ -96,4 +96,10 @@ docker-deploy:
     when: always
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
+      changes:
+        - src/**/*
+        - pom.xml
+        - Dockerfile
+        - .gitlab-ci.yml
       when: manual
+      allow_failure: false
