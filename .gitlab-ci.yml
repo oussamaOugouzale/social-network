@@ -45,7 +45,7 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - "trivy fs --exit-code 0 --severity CRITICAL --no-progress --timeout 15m ."
+    - "trivy fs --exit-code 1 --severity CRITICAL --no-progress --timeout 15m ."
   allow_failure: true
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
