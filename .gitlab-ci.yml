@@ -104,14 +104,14 @@ docker-deploy:
 
     - "echo 'Lancement ZAP Baseline Scan...'"
 
+    - "docker rm -f zap-scan || true"
+
     - "docker run --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
 
     - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
 
-    - "docker rm zap-scan"
-
-    - "docker rm zap-scan"
+    - "docker rm -f zap-scan"
   artifacts:
     paths:
       - zap-report.html
