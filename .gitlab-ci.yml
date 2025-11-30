@@ -69,8 +69,7 @@ docker-build:
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
 
     - "echo 'Scan de sécurité de l image finale (Container Security)...'"
-    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
-
+    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
     - "echo 'Push vers le registre...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
