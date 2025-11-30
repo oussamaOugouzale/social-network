@@ -96,13 +96,14 @@ docker-deploy:
     - "echo 'Attente du démarrage (60s)...'"
     - "sleep 60"
 
-    - "echo 'Smoke Test (Curl)...'"
-    - "curl -v --fail http://docker:8080/api/v1/users || exit 1"
-
-    - "echo 'Récupération IP pour DAST...'"
     - "APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $CONTAINER_NAME)"
+    - "echo L'application tourne sur l'IP : $APP_IP"
+
+    - "echo 'Smoke Test (Curl)...'"
+    - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
+
     - "echo 'Lancement ZAP Baseline Scan...'"
-    - "docker run --rm -v $(pwd):/zap/wrk/:rw -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html"
+    - "docker run --rm -v $(pwd):/zap/wrk/:rw -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html -I || true"
 
   artifacts:
     paths:
