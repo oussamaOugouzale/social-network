@@ -1,6 +1,5 @@
 image: docker:latest
 
-
 variables:
   DOCKER_DRIVER: overlay2
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
@@ -23,7 +22,7 @@ stages:
   tags:
     - docker
 
-# --- STAGE 1 : SECURITE (DevSecOps) ---
+# --- STAGE 1 : SECURITY (DevSecOps) ---
 trivy-scan:
   extends: .base_job
   stage: security
@@ -33,12 +32,14 @@ trivy-scan:
   script:
     - "echo 'Lancement des analyses SAST et SCA...'"
     - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
+
     - "trivy fs --scanners vuln,secret --exit-code 0 --severity CRITICAL,HIGH --no-progress --timeout 15m ."
+
   artifacts:
     paths:
       - sast-report.json
     expire_in: 1 week
-  allow_failure: true
+  allow_failure: false
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -61,6 +62,7 @@ unit-test:
 docker-build:
   extends: .base_job
   stage: package
+  cache: []
   before_script:
     - "echo $DOCKER_HUB_PASSWORD | docker login -u $DOCKER_HUB_USER --password-stdin"
   script:
@@ -69,7 +71,8 @@ docker-build:
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
 
     - "echo 'Scan de sécurité de l image finale (Container Security)...'"
-    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
+    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
+
     - "echo 'Push vers le registre...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
@@ -86,11 +89,13 @@ docker-deploy:
   extends: .base_job
   stage: deploy
   needs: ["docker-build"]
+  cache: []
   before_script:
     - "apk add --no-cache curl"
   script:
     - "docker stop $CONTAINER_NAME || true"
     - "docker rm $CONTAINER_NAME || true"
+
     - "docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG"
 
     - "echo 'Attente du démarrage (60s)...'"
@@ -102,11 +107,10 @@ docker-deploy:
     - "echo 'Smoke Test (Curl)...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
-    - "echo 'Lancement ZAP Baseline Scan...'"
-
+    - "echo 'Lancement ZAP Baseline Scan (DAST)...'"
     - "docker rm -f zap-scan || true"
 
-    - "docker run --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
+    - "docker run --user 0 --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
 
     - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
@@ -124,5 +128,4 @@ docker-deploy:
         - pom.xml
         - Dockerfile
         - .gitlab-ci.yml
-      when: manual
       allow_failure: false
