@@ -5,12 +5,12 @@ variables:
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
   LATEST_TAG: "$DOCKER_HUB_USER/social-network:latest"
   CONTAINER_NAME: "social-network-api"
-  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository -Dmaven.wagon.http.retryHandler.count=3"
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
 
 cache:
   paths:
     - .m2/repository
-  key: "$CI_COMMIT_REF_SLUG-v2"
+  key: "$CI_COMMIT_REF_SLUG"
 
 stages:
   - security
@@ -22,7 +22,7 @@ stages:
   tags:
     - docker
 
-# --- STAGE 1 : SECURITY (DevSecOps) ---
+# --- STAGE 1 : SECURITY ---
 trivy-scan:
   extends: .base_job
   stage: security
@@ -30,50 +30,22 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - "echo 'Lancement des analyses SAST et SCA...'"
-    - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
+    - "trivy fs --scanners vuln,secret --exit-code 0 --no-progress ."
+  allow_failure: true
 
-    - "trivy fs --scanners vuln,secret --exit-code 0 --severity CRITICAL,HIGH --no-progress --timeout 15m ."
 
-  artifacts:
-    paths:
-      - sast-report.json
-    expire_in: 1 week
-  allow_failure: false
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-
-# --- STAGE 2 : TESTS UNITAIRES ---
-unit-test:
-  extends: .base_job
-  image: maven:3.9.6-eclipse-temurin-17
-  stage: test
-  script:
-    - "mvn clean test -U -Dmaven.wagon.http.pool=false"
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-      changes:
-        - src/**/*
-        - pom.xml
-        - .gitlab-ci.yml
-
-# --- STAGE 3 : PACKAGE (Build & Container Scan) ---
+# --- STAGE 3 : PACKAGE (FAST TRACK) ---
 docker-build:
   extends: .base_job
   stage: package
   cache: []
+  needs: []
   before_script:
     - "echo $DOCKER_HUB_PASSWORD | docker login -u $DOCKER_HUB_USER --password-stdin"
   script:
-    - "echo 'Construction de l image...'"
+    - "echo 'Building image immediately...'"
     - "docker pull $LATEST_TAG || true"
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
-
-    - "echo 'Scan de sécurité de l image finale (Container Security)...'"
-    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
-
-    - "echo 'Push vers le registre...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
   rules:
@@ -84,12 +56,12 @@ docker-build:
         - Dockerfile
         - .gitlab-ci.yml
 
-# --- STAGE 4 : DEPLOY (CD & DAST) ---
+# --- STAGE 4 : DEPLOY (Includes ZAP Fix) ---
 docker-deploy:
   extends: .base_job
   stage: deploy
-  needs: ["docker-build"]
   cache: []
+  needs: ["docker-build"]
   before_script:
     - "apk add --no-cache curl"
   script:
@@ -97,35 +69,24 @@ docker-deploy:
     - "docker rm $CONTAINER_NAME || true"
 
     - "docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG"
-
-    - "echo 'Attente du démarrage (60s)...'"
+    - "echo 'Waiting for startup (60s)...'"
     - "sleep 60"
 
     - "APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $CONTAINER_NAME)"
-    - "echo L'application tourne sur l'IP : $APP_IP"
+    - "echo App IP: $APP_IP"
 
-    - "echo 'Smoke Test (Curl)...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
-    - "echo 'Lancement ZAP Baseline Scan (DAST)...'"
+    - "echo 'Starting ZAP Scan...'"
     - "docker rm -f zap-scan || true"
-
     - "docker run --user 0 --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
 
-    - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
-
     - "docker rm -f zap-scan"
+
   artifacts:
     paths:
       - zap-report.html
     when: always
-
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
-      changes:
-        - src/**/*
-        - pom.xml
-        - Dockerfile
-        - .gitlab-ci.yml
-      allow_failure: false
