@@ -33,28 +33,38 @@ stages:
 #     - if: $CI_COMMIT_BRANCH == "main"
 
 # --- STAGE 2 : SÉCURITÉ (DevSecOps) ---
-trivy-scan:
+trivy-scan-alternative:
   extends: .base_job
   stage: security
   image:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - "echo 'Injection d un secret AWS dans le code Java pour la démo...'"
-    - "mkdir -p src/main/java/com/example/security"
-    - "echo 'public class BadSecret { String key = \"AKIAIOSFODNN7EXAMPLE\"; }' > src/main/java/com/example/security/BadSecret.java"
+    - echo "Scanning repository for secrets and vulnerabilities..."
 
-    - "ls -l src/main/java/com/example/security/BadSecret.java"
+    - trivy --version
 
-    - "echo 'Lancement des analyses SAST et SCA...'"
+    - find . -type f -name "*.properties" -o -name "*.env*" -o -name "*.yaml" -o -name "*.yml" | head -20
 
-    - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
+    - |
+      trivy fs \
+        --scanners vuln,secret,config \
+        --format json \
+        --output trivy-report.json \
+        .
 
-    - "trivy fs --scanners vuln,secret --exit-code 1 --severity CRITICAL --no-progress --timeout 15m ."
+    - trivy fs --scanners vuln,secret --format table .
+
+    - |
+      trivy fs \
+        --scanners vuln,secret \
+        --exit-code 1 \
+        --severity CRITICAL,HIGH \
+        .
 
   artifacts:
     paths:
-      - sast-report.json
+      - trivy-report.json
     when: always
     expire_in: 1 week
   allow_failure: false
