@@ -1,6 +1,5 @@
 image: docker:latest
 
-
 variables:
   DOCKER_DRIVER: overlay2
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
@@ -23,7 +22,7 @@ stages:
   tags:
     - docker
 
-# --- STAGE 1 : TESTS UNITAIRES  ---
+# --- STAGE 1 : TESTS UNITAIRES (Désactivé) ---
 # unit-test:
 #   extends: .base_job
 #   image: maven:3.9.6-eclipse-temurin-17
@@ -41,8 +40,11 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - "echo 'Simulation d une fuite de clé AWS pour la démo...'"
-    - "echo 'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE' > secret_test_generated.txt"
+    - "echo 'Injection d un secret AWS dans le code Java pour la démo...'"
+    - "mkdir -p src/main/java/com/example/security"
+    - "echo 'public class BadSecret { String key = \"AKIAIOSFODNN7EXAMPLE\"; }' > src/main/java/com/example/security/BadSecret.java"
+
+    - "ls -l src/main/java/com/example/security/BadSecret.java"
 
     - "echo 'Lancement des analyses SAST et SCA...'"
 
@@ -55,12 +57,11 @@ trivy-scan:
       - sast-report.json
     when: always
     expire_in: 1 week
-
   allow_failure: false
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 3 : PACKAGE (Build & Container Security) ---
+# --- STAGE 3 : PACKAGE ---
 docker-build:
   extends: .base_job
   stage: package
@@ -68,20 +69,15 @@ docker-build:
   before_script:
     - "echo $DOCKER_HUB_PASSWORD | docker login -u $DOCKER_HUB_USER --password-stdin"
   script:
-    - "echo 'Construction de l image...'"
     - "docker pull $LATEST_TAG || true"
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
-
-    - "echo 'Scan de sécurité de l image finale...'"
     - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
-
-    - "echo 'Push vers le registre...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 4 : DEPLOY (CD & DAST) ---
+# --- STAGE 4 : DEPLOY ---
 docker-deploy:
   extends: .base_job
   stage: deploy
@@ -93,25 +89,14 @@ docker-deploy:
     - "docker stop $CONTAINER_NAME || true"
     - "docker rm $CONTAINER_NAME || true"
     - "docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG"
-
-    - "echo 'Attente du démarrage (60s)...'"
     - "sleep 60"
-
     - "APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $CONTAINER_NAME)"
-    - "echo L'application tourne sur l'IP : $APP_IP"
-
-    - "echo 'Smoke Test...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
-    - "echo 'Lancement ZAP Baseline Scan (DAST)...'"
     - "docker rm -f zap-scan || true"
-
     - "docker run --user 0 --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
-
-    - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
     - "docker rm -f zap-scan"
-
   artifacts:
     paths:
       - zap-report.html
