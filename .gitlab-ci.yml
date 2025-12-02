@@ -58,6 +58,7 @@ trivy-scan:
     when: always
 
   allow_failure: false 
+  rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
 # --- STAGE 3 : PACKAGE (Build & Container Scan) ---
