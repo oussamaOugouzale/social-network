@@ -43,7 +43,7 @@ trivy-scan:
   script:
     - "echo 'Lancement des analyses SAST et SCA...'"
     - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
-    - "trivy fs --scanners vuln,secret --exit-code 0 --severity CRITICAL --no-progress --timeout 15m ."
+    - "trivy fs --scanners vuln,secret --exit-code 1 --severity CRITICAL --no-progress --timeout 15m ."
   artifacts:
     paths:
       - sast-report.json
