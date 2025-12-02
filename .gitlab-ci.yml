@@ -23,16 +23,16 @@ stages:
     - docker
 
 # --- STAGE 1 : TESTS UNITAIRES ---
-# unit-test:
-#   extends: .base_job
-#   image: maven:3.9.6-eclipse-temurin-17
-#   stage: test
-#   script:
-#     - "mvn clean test -U -B"
-#   rules:
-#     - if: $CI_COMMIT_BRANCH == "main"
+  unit-test:
+     extends: .base_job
+     image: maven:3.9.6-eclipse-temurin-17
+     stage: test
+     script:
+       - "mvn clean test -U -B"
+     rules:
+       - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 2 : SÉCURITÉ (Analyse avec Débogage) ---
+# --- STAGE 2 : SÉCURITÉ (DevSecOps) ---
 trivy-scan:
   extends: .base_job
   stage: security
@@ -40,29 +40,11 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
-    - echo "=== [DEBUG] Répertoire courant ==="
-    - pwd
-    - ls -la
+    - "echo 'Lancement des analyses SAST et SCA...'"
 
-    - echo "=== [DEBUG] Création des fichiers pièges ==="
+    - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
 
-    - echo "-----BEGIN RSA PRIVATE KEY-----" > id_rsa
-    - echo "MIIEpQIBAAKCAQEA3Tz2mr7SZiAMfQyuvBjM9Oi" >> id_rsa
-    - echo "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0" >> id_rsa
-    - echo "-----END RSA PRIVATE KEY-----" >> id_rsa
-
-    - echo "AWS_ACCESS_KEY_ID=AKIA5J4W2F6G8H9J0K1L" > .env
-
-    - echo "=== [DEBUG] Vérification de la présence des fichiers ==="
-    - ls -l id_rsa .env
-    - echo "--- Contenu de .env ---"
-    - cat .env
-
-    - echo "=== [DEBUG] Lancement de Trivy Scan ==="
-
-    - trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m .
-
-    - trivy fs --scanners vuln,secret --exit-code 1 --severity CRITICAL --no-progress --timeout 15m .
+    - "trivy fs --scanners vuln,secret --exit-code 1 --severity CRITICAL --no-progress --timeout 15m ."
 
   artifacts:
     paths:
@@ -73,7 +55,7 @@ trivy-scan:
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 3 : PACKAGE ---
+# --- STAGE 3 : PACKAGE (Build & Container Security) ---
 docker-build:
   extends: .base_job
   stage: package
@@ -81,15 +63,20 @@ docker-build:
   before_script:
     - "echo $DOCKER_HUB_PASSWORD | docker login -u $DOCKER_HUB_USER --password-stdin"
   script:
+    - "echo 'Construction de l image...'"
     - "docker pull $LATEST_TAG || true"
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
+
+    - [cite_start]"echo 'Scan de sécurité de l image finale (Container Security)...' [cite: 31]"
     - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
+
+    - "echo 'Push vers le registre...'"
     - "docker push $IMAGE_TAG"
     - "docker push $LATEST_TAG"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 4 : DEPLOY ---
+# --- STAGE 4 : DEPLOY (CD & DAST) ---
 docker-deploy:
   extends: .base_job
   stage: deploy
@@ -101,14 +88,25 @@ docker-deploy:
     - "docker stop $CONTAINER_NAME || true"
     - "docker rm $CONTAINER_NAME || true"
     - "docker run -d -p 8080:8080 --name $CONTAINER_NAME $IMAGE_TAG"
+
+    - "echo 'Attente du démarrage (60s)...'"
     - "sleep 60"
+
     - "APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $CONTAINER_NAME)"
+    - "echo L'application tourne sur l'IP : $APP_IP"
+
+    - "echo 'Smoke Test...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
+    - [cite_start]"echo 'Lancement ZAP Baseline Scan (DAST)...' [cite: 32]"
     - "docker rm -f zap-scan || true"
+
     - "docker run --user 0 --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
+
+    - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
     - "docker rm -f zap-scan"
+
   artifacts:
     paths:
       - zap-report.html
