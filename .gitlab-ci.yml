@@ -1,12 +1,8 @@
 image: docker:latest
 
-services:
-  - name: docker:dind
-    command: ["--tls=false"]
 
 variables:
   DOCKER_DRIVER: overlay2
-  DOCKER_TLS_CERTDIR: ""
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
   LATEST_TAG: "$DOCKER_HUB_USER/social-network:latest"
   CONTAINER_NAME: "social-network-api"
@@ -46,18 +42,13 @@ trivy-scan:
     entrypoint: [""]
   script:
     - "echo 'Lancement des analyses SAST et SCA...'"
-
     - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
-
     - "trivy fs --scanners vuln,secret --exit-code 0 --severity CRITICAL --no-progress --timeout 15m ."
-
   artifacts:
     paths:
       - sast-report.json
     expire_in: 1 week
-    when: always
-
-  allow_failure: false 
+  allow_failure: false
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
@@ -73,7 +64,7 @@ docker-build:
     - "docker pull $LATEST_TAG || true"
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
 
-    - "echo 'Scan de sécurité de l image finale (Container Security)...'"
+    - "echo 'Scan de sécurité de l image finale...'"
     - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
 
     - "echo 'Push vers le registre...'"
@@ -112,11 +103,9 @@ docker-deploy:
     - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
     - "docker rm -f zap-scan"
-
   artifacts:
     paths:
       - zap-report.html
     when: always
-
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
