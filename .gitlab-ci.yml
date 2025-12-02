@@ -6,7 +6,7 @@ variables:
   IMAGE_TAG: "$DOCKER_HUB_USER/social-network:$CI_COMMIT_SHORT_SHA"
   LATEST_TAG: "$DOCKER_HUB_USER/social-network:latest"
   CONTAINER_NAME: "social-network-api"
-  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository -Dmaven.wagon.http.retryHandler.count=3"
 
 cache:
   paths:
@@ -23,7 +23,7 @@ stages:
   tags:
     - docker
 
-# --- STAGE 1 : TESTS UNITAIRES ---
+# --- STAGE 1 : TESTS UNITAIRES  ---
 # unit-test:
 #   extends: .base_job
 #   image: maven:3.9.6-eclipse-temurin-17
@@ -33,7 +33,7 @@ stages:
 #   rules:
 #     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 2 : SÉCURITÉ (SAST & SCA) ---
+# --- STAGE 2 : SÉCURITÉ (DevSecOps) ---
 trivy-scan:
   extends: .base_job
   stage: security
@@ -41,18 +41,26 @@ trivy-scan:
     name: aquasec/trivy:latest
     entrypoint: [""]
   script:
+    - "echo 'Simulation d une fuite de clé AWS pour la démo...'"
+    - "echo 'AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE' > secret_test_generated.txt"
+
     - "echo 'Lancement des analyses SAST et SCA...'"
+
     - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
+
     - "trivy fs --scanners vuln,secret --exit-code 1 --severity CRITICAL --no-progress --timeout 15m ."
+
   artifacts:
     paths:
       - sast-report.json
+    when: always
     expire_in: 1 week
+
   allow_failure: false
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
 
-# --- STAGE 3 : PACKAGE (Build & Container Scan) ---
+# --- STAGE 3 : PACKAGE (Build & Container Security) ---
 docker-build:
   extends: .base_job
   stage: package
@@ -65,7 +73,7 @@ docker-build:
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
 
     - "echo 'Scan de sécurité de l image finale...'"
-    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
+    - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 1 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
 
     - "echo 'Push vers le registre...'"
     - "docker push $IMAGE_TAG"
@@ -92,7 +100,7 @@ docker-deploy:
     - "APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $CONTAINER_NAME)"
     - "echo L'application tourne sur l'IP : $APP_IP"
 
-    - "echo 'Smoke Test (Curl)...'"
+    - "echo 'Smoke Test...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
     - "echo 'Lancement ZAP Baseline Scan (DAST)...'"
@@ -103,6 +111,7 @@ docker-deploy:
     - "echo 'Récupération du rapport...'"
     - "docker cp zap-scan:/zap/wrk/zap-report.html ./zap-report.html"
     - "docker rm -f zap-scan"
+
   artifacts:
     paths:
       - zap-report.html
