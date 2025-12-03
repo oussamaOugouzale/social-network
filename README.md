@@ -20,30 +20,30 @@ L'ambition n'était pas seulement de coder, mais de construire une "usine logici
 
 ### Stack Technologique
 
-  * **Langage :** Java 17
-  * **Framework :** Spring Boot 3 (Web, Data JPA, Validation)
-  * **Base de données :** H2 (In-Memory pour dev) / PostgreSQL (Prod)
-  * **Build Tool :** Maven
-  * **Conteneurisation :** Docker (Multi-stage builds)
-  * **Orchestration CI/CD :** GitLab CI
+  * Langage : Java 17
+  * Framework : Spring Boot 3 (Web, Data JPA, Validation)
+  * Base de données : H2 (In-Memory pour dev) / PostgreSQL (Prod)
+  * Build Tool : Maven
+  * Conteneurisation : Docker (Multi-stage builds)
+  * Orchestration CI/CD : GitLab CI
 
 ### Fonctionnalités de l'API
 
   * CRUD complet pour Utilisateurs, Posts, Commentaires.
-  * **Pagination & Tri** natifs.
-  * **Filtrage** avancé (recherche par mots-clés, tags).
-  * **HATEOAS :** Navigation via liens hypermédias.
-  * **Gestion d'erreurs** centralisée (`@ControllerAdvice`).
+  * Pagination & Tri natifs.
+  * Filtrage avancé (recherche par mots-clés, tags).
+  * HATEOAS : Navigation via liens hypermédias.
+  * Gestion d'erreurs centralisée (`@ControllerAdvice`).
 
 -----
 
 ##  Stratégie DevSecOps (Le Cœur du Projet)
 
-Nous avons mis en place une approche **"Security by Design"**. La sécurité n'est pas une étape finale, elle est intégrée à chaque commit.
+Nous avons mis en place une approche "Security by Design". La sécurité n'est pas une étape finale, elle est intégrée à chaque commit.
 
 ### 1\. Hygiène VCS (Local)
 
-Avant même que le code n'arrive sur GitLab, un **Pre-Commit Hook** local analyse les fichiers pour empêcher l'envoi de secrets (clés API, mots de passe).
+Avant même que le code n'arrive sur GitLab, un Pre-Commit Hook local analyse les fichiers pour empêcher l'envoi de secrets (clés API, mots de passe).
 
   * *Technique :* Script Bash regex.
   * *Résultat :* Blocage immédiat du commit si un pattern sensible est détecté.
@@ -59,22 +59,22 @@ Notre pipeline est orchestré en 4 étapes séquentielles :
 
 ####  Stage 2 : Sécurité (SCA & SAST)
 
-C'est notre **"Quality Gate"**. Nous utilisons **Trivy** pour :
+C'est notre "Quality Gate". Nous utilisons Trivy pour :
 
-  * **SCA (Software Composition Analysis) :** Vérifier les vulnérabilités dans les dépendances (`pom.xml`).
-  * **SAST (Static Application Security Testing) :** Scanner le code pour détecter des secrets ou des mauvaises configurations.
-  * **Politique :** Le pipeline **s'arrête net (Fail)** si une vulnérabilité `CRITICAL` est trouvée.
+  * SCA (Software Composition Analysis) : Vérifier les vulnérabilités dans les dépendances (`pom.xml`).
+  * SAST (Static Application Security Testing) : Scanner le code pour détecter des secrets ou des mauvaises configurations.
+  * Politique : Le pipeline s'arrête net (Fail) si une vulnérabilité `CRITICAL` est trouvée.
 
 ####  Stage 3 : Package (Build)
 
   * Construction d'une image Docker optimisée (taille réduite grâce au multi-stage build).
-  * **Container Scanning :** L'image finale est scannée une dernière fois avant d'être poussée sur le registre (Docker Hub) pour s'assurer que l'OS du conteneur (Alpine) est sûr.
+  * Container Scanning : L'image finale est scannée une dernière fois avant d'être poussée sur le registre (Docker Hub) pour s'assurer que l'OS du conteneur (Alpine) est sûr.
 
 ####  Stage 4 : Deploy & DAST
 
   * Déploiement automatique du conteneur sur un environnement de recette.
-  * **Smoke Test :** Vérification de la bonne santé de l'API (Curl).
-  * **DAST (Dynamic Analysis) :** Lancement d'un audit dynamique avec **OWASP ZAP** contre l'application en cours d'exécution pour détecter des failles web (XSS, Headers manquants, etc.).
+  * Smoke Test : Vérification de la bonne santé de l'API (Curl).
+  * DAST (Dynamic Analysis) : Lancement d'un audit dynamique avec OWASP ZAP contre l'application en cours d'exécution pour détecter des failles web (XSS, Headers manquants, etc.).
 
 -----
 
@@ -127,12 +127,12 @@ Ces rapports sont téléchargeables directement depuis l'interface GitLab ("Job 
 
 -----
 
-## OUGOUZALE OUSSAMA
+## Auteurs
 
 Ce projet a été réalisé par :
 
-  * **[Votre Nom]**
-  * **[Nom de votre Binôme]**
+  * OUGOUZALE Oussama
+  * MOUID Abdelaali
 
 -----
 
