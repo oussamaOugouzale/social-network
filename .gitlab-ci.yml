@@ -23,14 +23,14 @@ stages:
     - docker
 
 # --- STAGE 1 : TESTS UNITAIRES ---
-  unit-test:
-     extends: .base_job
-     image: maven:3.9.6-eclipse-temurin-17
-     stage: test
-     script:
-       - "mvn clean test -U -B"
-     rules:
-       - if: $CI_COMMIT_BRANCH == "main"
+unit-test:
+  extends: .base_job
+  image: maven:3.9.6-eclipse-temurin-17
+  stage: test
+  script:
+    - "mvn clean test -U -B"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
 
 # --- STAGE 2 : SÉCURITÉ (DevSecOps) ---
 trivy-scan:
@@ -65,7 +65,7 @@ docker-build:
     - "docker pull $LATEST_TAG || true"
     - "docker build --cache-from $LATEST_TAG -t $IMAGE_TAG -t $LATEST_TAG ."
 
-    - [cite_start]"echo 'Scan de sécurité de l image finale (Container Security)...' [cite: 31]"
+    - "echo 'Scan de sécurité de l image finale (Container Security)...'"
     - "docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest image --exit-code 0 --severity CRITICAL --no-progress --timeout 15m $IMAGE_TAG"
 
     - "echo 'Push vers le registre...'"
@@ -96,7 +96,7 @@ docker-deploy:
     - "echo 'Smoke Test...'"
     - "curl -v --fail http://$APP_IP:8080/api/v1/users || exit 1"
 
-    - [cite_start]"echo 'Lancement ZAP Baseline Scan (DAST)...' [cite: 32]"
+    - "echo 'Lancement ZAP Baseline Scan (DAST)...'"
     - "docker rm -f zap-scan || true"
 
     - "docker run --user 0 --name zap-scan -v /zap/wrk -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://$APP_IP:8080 -r zap-report.html || true"
