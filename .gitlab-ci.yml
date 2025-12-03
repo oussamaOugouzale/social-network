@@ -41,9 +41,9 @@ trivy-scan:
     entrypoint: [""]
   script:
     - "echo 'Lancement des analyses SAST et SCA...'"
-
+    
     - "trivy fs --scanners vuln,secret --format json --output sast-report.json --timeout 15m ."
-
+    
     - "trivy fs --scanners vuln,secret --exit-code 0 --severity CRITICAL --no-progress --timeout 15m ."
 
   artifacts:
@@ -60,6 +60,8 @@ docker-build:
   extends: .base_job
   stage: package
   cache: []
+  before_script:
+    - "echo $DOCKER_HUB_PASSWORD | docker login -u $DOCKER_HUB_USER --password-stdin"
   script:
     - "echo 'Construction de l image...'"
     - "docker pull $LATEST_TAG || true"
